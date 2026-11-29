@@ -25,7 +25,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test && tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "cz": "git-cz",
+    "release": "bump-version",
+    "commitlint": "commitlint --edit",
+    "prepare": "husky"
   },
   "keywords": [
     "picgo",
@@ -39,15 +43,33 @@
     "node": ">=20.19.0"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
     "@eslint/js": "^9.39.2",
+    "@picgo/bump-version": "^3.0.0",
     "@stylistic/eslint-plugin": "^5.6.1",
     "@types/node": "22.19.3",
+    "commitizen": "^4.3.2",
+    "cz-customizable": "^7.5.4",
     "eslint": "^9.39.2",
     "eslint-config-love": "^144.0.0",
     "globals": "^17.0.0",
+    "husky": "^9.1.7",
     "jiti": "^2.6.1",
     "picgo": "^3.2.0",
     "typescript": "5.9.3",
     "vitest": "^3.2.4"
+  },
+  "config": {
+    "commitizen": {
+      "path": "./node_modules/cz-customizable"
+    },
+    "cz-customizable": {
+      "config": "./node_modules/@picgo/bump-version/.cz-config.cjs"
+    }
+  },
+  "commitlint": {
+    "extends": [
+      "./node_modules/@picgo/bump-version/commitlint-picgo/index.cjs"
+    ]
   }
 }

@@ -153,6 +153,12 @@ pnpm test       # build, then unit and end-to-end tests
 
 The end-to-end test loads `dist/index.js` into a real PicGo-Core instance and runs the CLI and GUI menu against a local mock Notion server. Two environment variables exist for that and are not meant for normal use: `NOTION_MIGRATOR_API_URL` (API base URL) and `NOTION_MIGRATOR_RPS` (requests per second).
 
+### Commits and releases
+
+The repo follows the PicGo commit convention through [@picgo/bump-version](https://github.com/PicGo/bump-version): use `pnpm cz` to write a commit message, and the commit-msg hook checks it with commitlint.
+
+To release, run `pnpm release` (patch by default, `-t minor` or `-t major` for bigger bumps). It bumps `package.json`, updates `CHANGELOG.md`, commits, and creates a `v<version>` tag. Push both with `git push --follow-tags origin main`; the tag starts the release workflow, which lints, tests, builds and publishes to npm with provenance through npm trusted publishing, so no npm token is stored in the repo.
+
 ## License
 
 MIT
