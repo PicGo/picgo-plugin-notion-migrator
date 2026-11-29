@@ -1,0 +1,57 @@
+# picgo-plugin-notion-migrator
+
+[English](./README.md)
+
+把存放在 Notion 里的图片搬到你在 [PicGo](https://picgo.app) 里配置的图床，释放 Notion 的文件存储空间。
+
+Notion 免费版每个工作区最多存 512 MB 上传文件。用链接嵌入的图片不占空间，按 [Notion 帮助文档](https://www.notion.com/help/file-storage-limits-in-notion) 的说法，被替换掉的文件和只留在版本历史里的文件也不算。插件会找出文件存放在 Notion 的图片块，逐张下载，通过 PicGo 上传，再把同一个块改成新链接。块的 id、位置和说明文字都不变。
+
+## 要求
+
+- PicGo 3.0.0 及以上，或 PicGo-Core 3.0.0 及以上，Node.js 20.19 及以上。
+- 一个在 PicGo 里能正常上传的图床。你的上传器、压缩或水印插件、重命名和链接改写规则都照常生效。
+- 一个对要迁移的页面有读取和更新权限的 Notion 令牌。
+
+## 获取 Notion 令牌
+
+- 个人访问令牌（推荐）：在 [Personal access tokens](https://www.notion.so/developers/tokens) 新建，勾选 Notion API 能力，选好工作区和有效期，创建后复制令牌（只显示一次）。它以你的身份访问，能看到你能看到的所有页面，不需要额外分享。
+- 内部连接：在 [开发者后台](https://app.notion.com/developers/connections) 新建连接，认证方式选 API token，在 Configuration 里复制令牌并确认有读取和更新内容的能力。然后在 Content access 里选择页面，或在页面右上角 ••• → Connections → Add connection 里把页面分享给它。需要工作区所有者权限。
+
+## 配置
+
+GUI：插件设置 → notion-migrator → 配置插件。CLI：`picgo set plugin notion-migrator`。
+
+| 字段 | 说明 |
+| --- | --- |
+| Notion 令牌 | 上面拿到的令牌。CLI 下也可以用环境变量 `NOTION_TOKEN`，优先于配置。 |
+| 页面 | 可选。页面或数据库的链接或 id，用逗号、空格或换行分隔，会连同下面的所有内容一起扫描。留空表示 Notion 搜索能返回的所有页面。 |
+| 包含 | 可选，匹配文件名的正则表达式，只迁移匹配的图片。 |
+| 排除 | 可选，匹配文件名的正则表达式，跳过匹配的图片。 |
+
+## 使用
+
+```bash
+picgo notion scan                      # 只读，列出存放在 Notion 的图片
+picgo notion scan --page <链接或id> --size
+picgo notion migrate --dry-run         # 演练，不做任何改动
+picgo notion migrate --limit 5         # 先迁几张看看
+picgo notion migrate                   # 全部迁移，开始前会确认
+```
+
+GUI 菜单里有「扫描」「全部迁移」「迁移一个页面」「停止」。进度每 10% 通知一次。如果 PicGo 设置里开着「上传前重命名」，插件会先提醒，因为每张图都会弹一次重命名窗口。
+
+中断后重新运行同一条命令即可续跑：已完成的块会跳过，已上传但还没改 Notion 的块只补做更新，不会重复上传。日志和报告在 PicGo 配置目录下的 `notion-migrator/`。
+
+## 隐私
+
+Notion 里的文件是私有的，只能通过会过期的签名链接访问。大多数图床返回的是公开链接，任何拿到链接的人都能打开。迁移前确认这些图片可以公开，或者使用支持私有访问的图床；敏感页面可以用「排除」或 `--page` 避开。
+
+## 限制
+
+- 目前只迁移图片块。文件、PDF、视频、音频块，页面封面和图标，以及数据库文件属性还不支持。
+- 不配置页面时依赖 Notion 搜索，搜索不保证返回全部页面；缺了就把父页面加到「页面」里。
+- Notion API 列出的外链图片格式是 bmp、gif、heic、jpeg、jpg、png、svg、tif、tiff。WebP 等未列出的格式会迁移但在报告里给出警告；AVIF 会跳过。
+- 外链超过 2000 个字符会被 Notion 拒绝，记为失败。
+- 上传的文件名是 `<块 id>.<扩展名>`，避免重名；重命名插件和 PicGo 自己的重命名设置仍然生效。
+
+更多细节见 [English README](./README.md)。

@@ -1,0 +1,52 @@
+{
+  "name": "picgo-plugin-notion-migrator",
+  "version": "0.1.0",
+  "description": "Move Notion-hosted images to your PicGo image host and free Notion file storage",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "README_CN.md",
+    "License"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/PicGo/picgo-plugin-notion-migrator",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PicGo/picgo-plugin-notion-migrator"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "dev": "tsc -w -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [
+    "picgo",
+    "picgo-gui-plugin",
+    "picgo-plugin",
+    "notion"
+  ],
+  "author": "Molunerfinn",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.2",
+    "@stylistic/eslint-plugin": "^5.6.1",
+    "@types/node": "22.19.3",
+    "eslint": "^9.39.2",
+    "eslint-config-love": "^144.0.0",
+    "globals": "^17.0.0",
+    "jiti": "^2.6.1",
+    "picgo": "^3.2.0",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
