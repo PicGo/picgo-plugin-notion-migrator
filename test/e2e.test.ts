@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { PicGo, type IPicGo } from 'picgo'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Journal } from '../src/journal'
@@ -310,5 +311,167 @@ describe('GUI menu', () => {
     } finally {
       process.env.NOTION_TOKEN = 'test-token'
     }
+  })
+})
+
+describe('config command', () => {
+  const TOKEN = 'ntn_4567890123456789012345678901234567890ab12'
+  let original: string
+
+  const output = () => {
+    const out = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    return {
+      stdout: () => out.mock.calls.map(c => c.join(' ')).join('\n'),
+      stderr: () => err.mock.calls.map(c => String(c[0])).join('')
+    }
+  }
+  const pluginConfig = (): Record<string, string> => JSON.parse(fs.readFileSync(configPath, 'utf8'))[PLUGIN]
+  const configJson = async (...args: string[]) => {
+    const io = output()
+    const { exitCode } = await cli('notion', 'config', '--json', ...args)
+    const stdout = io.stdout()
+    vi.restoreAllMocks()
+    return { exitCode, view: JSON.parse(stdout) }
+  }
+
+  beforeAll(() => {
+    original = fs.readFileSync(configPath, 'utf8')
+  })
+
+  afterEach(() => {
+    process.env.NOTION_TOKEN = 'test-token'
+  })
+
+  afterAll(() => {
+    fs.writeFileSync(configPath, original)
+  })
+
+  it('config set then config --json round-trips without printing the token', async () => {
+    delete process.env.NOTION_TOKEN
+    const io = output()
+    const set = await cli('notion', 'config', 'set', '--token', TOKEN, '--pages', rootUrl(), '--exclude', '\\.gif$')
+    expect(set.exitCode).toBe(0)
+    expect(io.stdout()).toContain('ntn_…ab12')
+    expect(io.stdout() + io.stderr()).not.toContain(TOKEN)
+    vi.restoreAllMocks()
+
+    // Same storage as `picgo set plugin notion-migrator`, merged with what was there.
+    expect(pluginConfig()).toEqual({ token: TOKEN, rootPages: rootUrl(), exclude: '\\.gif$' })
+
+    const { exitCode, view } = await configJson()
+    expect(exitCode).toBe(0)
+    expect(view).toEqual({
+      token: { set: true, source: 'config', masked: 'ntn_…ab12', stored: true },
+      pages: [root],
+      include: '',
+      exclude: '\\.gif$',
+      errors: [],
+      check: null
+    })
+
+    expect((await cli('notion', 'config', 'set', '--pages', '')).exitCode).toBe(0)
+    expect(pluginConfig()).toEqual({ token: TOKEN, rootPages: '', exclude: '\\.gif$' })
+  })
+
+  it('an invalid value writes nothing and exits 1', async () => {
+    const before = fs.readFileSync(configPath, 'utf8')
+    const io = output()
+    const { exitCode } = await cli('notion', 'config', 'set', '--pages', rootUrl(), '--include', '(')
+    expect(exitCode).toBe(1)
+    expect(io.stdout()).toContain('include: Invalid regular expression')
+    expect((await cli('notion', 'config', 'set', '--pages', 'not-a-page')).exitCode).toBe(1)
+    expect(io.stdout()).toContain('Not a Notion page URL or id: not-a-page')
+    expect(fs.readFileSync(configPath, 'utf8')).toBe(before)
+  })
+
+  it('with no options prints usage and exits 1', async () => {
+    const io = output()
+    const { exitCode } = await cli('notion', 'config', 'set')
+    expect(exitCode).toBe(1)
+    expect(io.stderr()).toContain('--token-stdin')
+    expect(io.stderr()).toContain('pbpaste | picgo notion config set --token-stdin')
+  })
+
+  it('--token-stdin reads a piped token and warns when NOTION_TOKEN overrides it', async () => {
+    const piped = 'ntn_piped0123456789012345678901234567890zz99'
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([`${piped}\n`]) as any)
+    const io = output()
+    const { exitCode } = await cli('notion', 'config', 'set', '--token-stdin')
+    expect(exitCode).toBe(0)
+    expect(pluginConfig().token).toBe(piped)
+    expect(io.stdout()).toContain('Saved token ntn_…zz99')
+    expect(io.stdout()).toContain('NOTION_TOKEN is set and overrides the saved token')
+    expect(io.stdout()).not.toContain(piped)
+    vi.restoreAllMocks()
+
+    const { view } = await configJson()
+    expect(view.token).toEqual({ set: true, source: 'env', masked: '…', stored: true })
+
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from(['  \n']) as any)
+    const empty = output()
+    expect((await cli('notion', 'config', 'set', '--token-stdin')).exitCode).toBe(1)
+    expect(empty.stdout()).toContain('No token on stdin')
+    expect(pluginConfig().token).toBe(piped)
+    expect((await cli('notion', 'config', 'set', '--token-stdin', '--token', 'x')).exitCode).toBe(1)
+    expect(pluginConfig().token).toBe(piped)
+  })
+
+  it('--token-file reads a dotenv file, and a bad file writes nothing', async () => {
+    delete process.env.NOTION_TOKEN
+    const fromFile = 'ntn_file0123456789012345678901234567890yy77'
+    const env = path.join(baseDir, 'notion.env')
+    fs.writeFileSync(env, `# Notion\nexport NOTION_TOKEN="${fromFile}"\n`)
+    const io = output()
+    const { exitCode } = await cli('notion', 'config', 'set', '--token-file', env)
+    expect(exitCode).toBe(0)
+    expect(pluginConfig().token).toBe(fromFile)
+    expect(io.stdout()).toContain('Saved token ntn_…yy77')
+    expect(io.stdout()).not.toContain('NOTION_TOKEN is set')
+
+    const before = fs.readFileSync(configPath, 'utf8')
+    fs.writeFileSync(env, 'NOTION_KEY=ntn_wrong-key-name\n')
+    expect((await cli('notion', 'config', 'set', '--token-file', env, '--include', 'png')).exitCode).toBe(1)
+    expect((await cli('notion', 'config', 'set', '--token-file', path.join(baseDir, 'missing.env'))).exitCode).toBe(1)
+    expect((await cli('notion', 'config', 'set', '--token-file', env, '--token-stdin')).exitCode).toBe(1)
+    expect(fs.readFileSync(configPath, 'utf8')).toBe(before)
+    expect(io.stdout()).toContain(`No NOTION_TOKEN= line in ${env}`)
+    expect(io.stdout()).toContain('ENOENT')
+    expect(io.stdout() + io.stderr()).not.toContain('ntn_wrong-key-name')
+    expect(io.stdout() + io.stderr()).not.toContain(fromFile)
+  })
+
+  it('--check calls GET /v1/users/me and reports the bot and workspace', async () => {
+    const before = mock.requests.length
+    const { exitCode, view } = await configJson('--check')
+    expect(exitCode).toBe(0)
+    expect(view.check).toEqual({ ok: true, type: 'bot', id: mock.botUser.id, name: 'Image migrator', workspace: 'Acme Inc' })
+    const requests = mock.requests.slice(before)
+    expect(requests.map(r => [r.method, r.path])).toEqual([['GET', '/v1/users/me']])
+    expect(requests[0].headers['notion-version']).toBe('2026-03-11')
+
+    const io = output()
+    expect((await cli('notion', 'config', '--check')).exitCode).toBe(0)
+    expect(io.stdout()).toContain('Token works: Image migrator, workspace Acme Inc')
+  })
+
+  it('--check exits 1 for an invalid token or no token', async () => {
+    delete process.env.NOTION_TOKEN
+    const { exitCode, view } = await configJson('--check')
+    expect(exitCode).toBe(1)
+    expect(view.token.source).toBe('config')
+    expect(view.check).toMatchObject({ ok: false, status: 401, code: 'unauthorized' })
+
+    const io = output()
+    expect((await cli('notion', 'config', '--check')).exitCode).toBe(1)
+    expect(io.stdout()).toContain('Token check failed: GET /users/me failed (401 unauthorized): API token is invalid.')
+    vi.restoreAllMocks()
+
+    expect((await cli('notion', 'config', 'set', '--token', '')).exitCode).toBe(0)
+    const none = await configJson('--check')
+    expect(none.exitCode).toBe(1)
+    expect(none.view.token).toEqual({ set: false, source: 'none', masked: null, stored: false })
+    expect(none.view.check).toMatchObject({ ok: false, code: 'no_token' })
+    expect((await configJson()).exitCode).toBe(0)
   })
 })

@@ -29,7 +29,7 @@ export class ConfigError extends Error {
 
 export const getUserConfig = (ctx: IPicGo): UserConfig => ctx.getConfig<UserConfig | undefined>(CONFIG_KEY) ?? {}
 
-const compileRegExp = (source: string | undefined, field: string): RegExp | undefined => {
+export const compileRegExp = (source: string | undefined, field: string): RegExp | undefined => {
   if (!source?.trim()) {
     return undefined
   }
@@ -40,23 +40,38 @@ const compileRegExp = (source: string | undefined, field: string): RegExp | unde
   }
 }
 
+/** Parses the `rootPages` field (URLs or ids, commas/whitespace/new lines) into dashed ids. */
+export const parseRootPages = ($T: Translate, value: string | string[] | undefined): string[] => {
+  const { ids, invalid } = parseNotionIdList(value)
+  if (invalid.length > 0) {
+    throw new ConfigError($T('NOTION_MIGRATOR_INVALID_PAGES', { pages: invalid.join(', ') }))
+  }
+  return ids
+}
+
+/** `NOTION_TOKEN` when set, else the saved token; empty when neither is. */
+export const tokenSource = (config: UserConfig, env: NodeJS.ProcessEnv = process.env): { token: string, source: 'env' | 'config' | 'none' } => {
+  const fromEnv = (env.NOTION_TOKEN ?? '').trim()
+  if (fromEnv) {
+    return { token: fromEnv, source: 'env' }
+  }
+  const saved = (config.token ?? '').trim()
+  return saved ? { token: saved, source: 'config' } : { token: '', source: 'none' }
+}
+
 /**
  * Reads and validates the plugin config. `NOTION_TOKEN` overrides the saved token.
  * Throws ConfigError with a message meant for the user.
  */
 export const getSettings = (ctx: IPicGo, $T: Translate, env: NodeJS.ProcessEnv = process.env): Settings => {
   const config = getUserConfig(ctx)
-  const token = (env.NOTION_TOKEN ?? '').trim() || (config.token ?? '').trim()
+  const { token } = tokenSource(config, env)
   if (!token) {
     throw new ConfigError($T('NOTION_MIGRATOR_NO_TOKEN'))
   }
-  const { ids, invalid } = parseNotionIdList(config.rootPages)
-  if (invalid.length > 0) {
-    throw new ConfigError($T('NOTION_MIGRATOR_INVALID_PAGES', { pages: invalid.join(', ') }))
-  }
   return {
     token,
-    rootPages: ids,
+    rootPages: parseRootPages($T, config.rootPages),
     include: compileRegExp(config.include, 'include'),
     exclude: compileRegExp(config.exclude, 'exclude')
   }

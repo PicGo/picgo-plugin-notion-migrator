@@ -100,3 +100,17 @@ export interface NotionErrorBody {
   code: string
   message: string
 }
+
+/** `GET /v1/users/me`: the bot behind an integration token, or the person behind a personal access token. */
+export interface NotionUser {
+  object: 'user'
+  id: string
+  type?: 'person' | 'bot'
+  name?: string | null
+  avatar_url?: string | null
+  person?: { email?: string }
+  bot?: {
+    owner?: { type: 'workspace', workspace: true } | { type: 'user', user: NotionUser }
+    workspace_name?: string | null
+  }
+}

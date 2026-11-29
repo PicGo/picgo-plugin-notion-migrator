@@ -14,7 +14,7 @@ export const en = {
   NOTION_MIGRATOR_CONFIG_EXCLUDE: 'Exclude',
   NOTION_MIGRATOR_CONFIG_EXCLUDE_TIP: 'Regular expression on the file name. Empty excludes none',
 
-  NOTION_MIGRATOR_NO_TOKEN: 'Set a Notion token first: picgo set plugin notion-migrator, or the NOTION_TOKEN environment variable',
+  NOTION_MIGRATOR_NO_TOKEN: 'Set a Notion token first: picgo notion config set --token-file <file>, picgo set plugin notion-migrator, or the NOTION_TOKEN environment variable',
   NOTION_MIGRATOR_INVALID_PAGES: 'Not a Notion page URL or id: ${pages}',
   NOTION_MIGRATOR_VERSION_LOW: 'Needs PicGo-Core 3.0.0 or later, current ${version}',
   NOTION_MIGRATOR_ERROR_TITLE: 'Notion migration failed',
@@ -51,7 +51,27 @@ export const en = {
   NOTION_MIGRATOR_CANCELLED: 'Cancelled, nothing changed',
   NOTION_MIGRATOR_INPUT_PAGE_TITLE: 'Notion page',
   NOTION_MIGRATOR_INPUT_PAGE_PLACEHOLDER: 'Page URL or id',
-  NOTION_MIGRATOR_REPORT_SAVED: 'Report: ${path}'
+  NOTION_MIGRATOR_REPORT_SAVED: 'Report: ${path}',
+
+  NOTION_MIGRATOR_CONFIG_LINE: '${label}: ${value}',
+  NOTION_MIGRATOR_CONFIG_NOT_SET: 'not set',
+  NOTION_MIGRATOR_CONFIG_EMPTY: 'none',
+  NOTION_MIGRATOR_CONFIG_ALL_PAGES: 'everything the token can see',
+  NOTION_MIGRATOR_CONFIG_FROM_ENV: 'from NOTION_TOKEN',
+  NOTION_MIGRATOR_CONFIG_FROM_CONFIG: 'from config',
+  NOTION_MIGRATOR_CONFIG_CLEARED: 'cleared',
+  NOTION_MIGRATOR_CONFIG_SAVED: 'Saved ${keys}',
+  NOTION_MIGRATOR_ENV_OVERRIDES: 'NOTION_TOKEN is set and overrides the saved token',
+  NOTION_MIGRATOR_TOKEN_CONFLICT: 'Use only one of --token, --token-stdin and --token-file',
+  NOTION_MIGRATOR_TOKEN_EMPTY: 'No token on stdin',
+  NOTION_MIGRATOR_TOKEN_FILE_UNREADABLE: 'Can\'t read ${path}: ${reason}',
+  NOTION_MIGRATOR_TOKEN_FILE_NO_KEY: 'No NOTION_TOKEN= line in ${path}',
+  NOTION_MIGRATOR_TOKEN_FILE_FORMAT: '${path} should hold NOTION_TOKEN=<token> or only the token',
+  NOTION_MIGRATOR_TOKEN_FILE_EMPTY: 'No token in ${path}',
+  NOTION_MIGRATOR_TOKEN_SPACES: 'The token must not contain spaces or line breaks',
+  NOTION_MIGRATOR_CHECK_OK: 'Token works: ${who}',
+  NOTION_MIGRATOR_CHECK_WORKSPACE: '${name}, workspace ${workspace}',
+  NOTION_MIGRATOR_CHECK_FAILED: 'Token check failed: ${reason}'
 }
 
 export type ILocalesKey = keyof typeof en

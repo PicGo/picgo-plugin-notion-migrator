@@ -1,11 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { IPicGo } from 'picgo'
-import { ConfigError } from './config'
+import { ConfigError, parseRootPages } from './config'
+import { configCommand, configSetCommand, hasSetOptions, readTokenInput, type ConfigFlags, type SetFlags } from './configCommand'
 import { T, type Translate } from './i18n'
 import type { MigrateReport, Plan } from './migrator'
 import { isAbortError } from './notion/http'
-import { parseNotionIdList } from './notion/ids'
 import { countByPage, createRunContext, currentUploader, isExpectedError, runMigrate, runScan } from './runner'
 import { SCAN_MODES, type MediaTarget, type ScanMode, type ScanResult } from './scanner'
 import { fetchFileSize, formatBytes } from './size'
@@ -34,17 +34,15 @@ interface CommandLike {
   option: (flags: string, description?: string) => CommandLike
   action: (fn: (...args: any[]) => unknown) => CommandLike
   on: (event: string, fn: () => void) => CommandLike
+  outputHelp: (context?: { error?: boolean }) => void
+  addHelpText: (position: 'after', text: string) => CommandLike
 }
 
 const parseRoots = ($T: Translate, pages: string[] | undefined): string[] | undefined => {
   if (!pages || pages.length === 0) {
     return undefined
   }
-  const { ids, invalid } = parseNotionIdList(pages)
-  if (invalid.length > 0) {
-    throw new ConfigError($T('NOTION_MIGRATOR_INVALID_PAGES', { pages: invalid.join(', ') }))
-  }
-  return ids
+  return parseRootPages($T, pages)
 }
 
 const parsePositiveInt = (value: string | undefined, name: string): number | undefined => {
@@ -326,6 +324,48 @@ export const registerCli = (ctx: IPicGo): void => {
             `Progress is journaled in ${path.join(ctx.baseDir, 'notion-migrator', 'journal.jsonl')}; re-running resumes.`
           ].join('\n'))
         })
+      const config = notion
+        .command('config')
+        .description('show the plugin config (the token is masked)')
+        .option('--json', 'print one JSON object')
+        .option('--check', 'check the token with one Notion API request (exit 1 if it fails)')
+        .action(async (flags: ConfigFlags) => {
+          try {
+            await configCommand(ctx, flags)
+          } catch (e) {
+            handleError(ctx, e)
+          }
+        })
+      config
+        .command('set')
+        .description('save config values without prompts; an empty value clears a key')
+        .option('--token-file <path>', 'read the token from a file: NOTION_TOKEN=<token>, or only the token (recommended)')
+        .option('--token-stdin', 'read the token from stdin (hidden prompt in a terminal)')
+        .option('--token <token>', 'Notion token (visible in shell history, prefer --token-file)')
+        .option('--pages <list>', 'page or database URLs/ids, separated by commas or spaces')
+        .option('--include <regex>', 'only migrate file names matching this regular expression')
+        .option('--exclude <regex>', 'skip file names matching this regular expression')
+        .action(async (flags: SetFlags, cmd: CommandLike) => {
+          if (!hasSetOptions(flags)) {
+            cmd.outputHelp({ error: true })
+            process.exitCode = 1
+            return
+          }
+          try {
+            await configSetCommand(ctx, flags, async () => await readTokenInput(ctx))
+          } catch (e) {
+            handleError(ctx, e)
+          }
+        })
+        .addHelpText('after', [
+          '',
+          'Examples:',
+          '  $ picgo notion config set --token-file ~/.picgo/notion.env   # file content: NOTION_TOKEN=ntn_xxx',
+          '  $ pbpaste | picgo notion config set --token-stdin',
+          '  $ picgo notion config set --pages "https://www.notion.so/My-Page-0123456789abcdef0123456789abcdef" --exclude "\\.gif$"',
+          '  $ picgo notion config set --include ""',
+          '  $ picgo notion config --check'
+        ].join('\n'))
     }
   })
 }

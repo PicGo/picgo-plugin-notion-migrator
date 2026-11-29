@@ -1,6 +1,6 @@
 import { NetworkError, type HttpMethod, type HttpResponse, type HttpTransport, isAbortError } from './http'
 import { RETRYABLE_STATUS, Throttle, backoffDelay, parseRetryAfter, sleep, type SleepFn } from './rateLimit'
-import type { NotionBlock, NotionDatabase, NotionDataSource, NotionErrorBody, NotionList, NotionPage, NotionPageMarkdown } from './types'
+import type { NotionBlock, NotionDatabase, NotionDataSource, NotionErrorBody, NotionList, NotionPage, NotionPageMarkdown, NotionUser } from './types'
 
 export const NOTION_API_BASE = 'https://api.notion.com/v1'
 export const NOTION_VERSION = '2026-03-11'
@@ -144,6 +144,11 @@ export class NotionClient {
     const err = (res.data ?? {}) as Partial<NotionErrorBody>
     const message = typeof err.message === 'string' ? err.message : `HTTP ${res.status}`
     throw new NotionApiError(`${method} ${path} failed (${res.status}${err.code ? ` ${err.code}` : ''}): ${message}`, { status: res.status, code: err.code ?? '', method, path })
+  }
+
+  /** The user the token acts as; the cheapest way to check a token. */
+  async retrieveMe (): Promise<NotionUser> {
+    return await this.request<NotionUser>('GET', '/users/me')
   }
 
   async retrieveBlock (id: string): Promise<NotionBlock> {

@@ -16,7 +16,7 @@ export const zh: ILocales = {
   NOTION_MIGRATOR_CONFIG_EXCLUDE: '排除',
   NOTION_MIGRATOR_CONFIG_EXCLUDE_TIP: '匹配文件名的正则表达式，留空表示不排除',
 
-  NOTION_MIGRATOR_NO_TOKEN: '请先设置 Notion 令牌：picgo set plugin notion-migrator，或设置环境变量 NOTION_TOKEN',
+  NOTION_MIGRATOR_NO_TOKEN: '请先设置 Notion 令牌：picgo notion config set --token-file <文件>、picgo set plugin notion-migrator，或设置环境变量 NOTION_TOKEN',
   NOTION_MIGRATOR_INVALID_PAGES: '不是 Notion 页面链接或 id：${pages}',
   NOTION_MIGRATOR_VERSION_LOW: '需要 PicGo-Core 3.0.0 及以上，当前 ${version}',
   NOTION_MIGRATOR_ERROR_TITLE: 'Notion 迁移失败',
@@ -53,5 +53,25 @@ export const zh: ILocales = {
   NOTION_MIGRATOR_CANCELLED: '已取消，没有任何改动',
   NOTION_MIGRATOR_INPUT_PAGE_TITLE: 'Notion 页面',
   NOTION_MIGRATOR_INPUT_PAGE_PLACEHOLDER: '页面链接或 id',
-  NOTION_MIGRATOR_REPORT_SAVED: '报告：${path}'
+  NOTION_MIGRATOR_REPORT_SAVED: '报告：${path}',
+
+  NOTION_MIGRATOR_CONFIG_LINE: '${label}：${value}',
+  NOTION_MIGRATOR_CONFIG_NOT_SET: '未设置',
+  NOTION_MIGRATOR_CONFIG_EMPTY: '无',
+  NOTION_MIGRATOR_CONFIG_ALL_PAGES: '令牌能看到的所有页面',
+  NOTION_MIGRATOR_CONFIG_FROM_ENV: '来自 NOTION_TOKEN',
+  NOTION_MIGRATOR_CONFIG_FROM_CONFIG: '来自配置文件',
+  NOTION_MIGRATOR_CONFIG_CLEARED: '已清空',
+  NOTION_MIGRATOR_CONFIG_SAVED: '已保存 ${keys}',
+  NOTION_MIGRATOR_ENV_OVERRIDES: '环境变量 NOTION_TOKEN 已设置，会覆盖保存的令牌',
+  NOTION_MIGRATOR_TOKEN_CONFLICT: '--token、--token-stdin 和 --token-file 只能用一个',
+  NOTION_MIGRATOR_TOKEN_EMPTY: '标准输入里没有令牌',
+  NOTION_MIGRATOR_TOKEN_FILE_UNREADABLE: '无法读取 ${path}：${reason}',
+  NOTION_MIGRATOR_TOKEN_FILE_NO_KEY: '${path} 里没有 NOTION_TOKEN= 这一行',
+  NOTION_MIGRATOR_TOKEN_FILE_FORMAT: '${path} 里应该是 NOTION_TOKEN=<令牌>，或者只有令牌本身',
+  NOTION_MIGRATOR_TOKEN_FILE_EMPTY: '${path} 里没有令牌',
+  NOTION_MIGRATOR_TOKEN_SPACES: '令牌里不能有空格或换行',
+  NOTION_MIGRATOR_CHECK_OK: '令牌可用：${who}',
+  NOTION_MIGRATOR_CHECK_WORKSPACE: '${name}，工作区 ${workspace}',
+  NOTION_MIGRATOR_CHECK_FAILED: '令牌检查失败：${reason}'
 }

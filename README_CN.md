@@ -19,7 +19,7 @@ Notion 免费版每个工作区最多存 512 MB 上传文件。用链接嵌入�
 
 ## 配置
 
-GUI：插件设置 → notion-migrator → 配置插件。CLI：`picgo set plugin notion-migrator`。
+GUI：插件设置 → notion-migrator → 配置插件。CLI：`picgo set plugin notion-migrator` 会逐项询问，[`picgo notion config set`](#不经交互配置) 不需要交互。
 
 | 字段 | 说明 |
 | --- | --- |
@@ -27,6 +27,34 @@ GUI：插件设置 → notion-migrator → 配置插件。CLI：`picgo set plugi
 | 页面 | 可选。页面或数据库的链接或 id，用逗号、空格或换行分隔，会连同下面的所有内容一起扫描。留空表示 Notion 搜索能返回的所有页面。 |
 | 包含 | 可选，匹配文件名的正则表达式，只迁移匹配的图片。 |
 | 排除 | 可选，匹配文件名的正则表达式，跳过匹配的图片。 |
+
+### 不经交互配置
+
+适合脚本和 AI 智能体，交互式提问在这些环境里会卡住。
+
+不想在命令里输入令牌时，先用任意编辑器把它写进一个文件，比如 `~/.picgo/notion.env`：
+
+```bash
+NOTION_TOKEN=ntn_xxx
+```
+
+然后保存令牌和其他配置：
+
+```bash
+picgo notion config set --token-file ~/.picgo/notion.env
+picgo notion config set --pages "<链接或id>, <链接或id>" --exclude "\.gif$"
+picgo notion config set --include ""   # 传空值清空这一项
+
+picgo notion config            # 查看配置，令牌只显示末 4 位
+picgo notion config --json     # 输出一个 JSON 对象
+picgo notion config --check    # 向 Notion 发一个请求检查令牌
+```
+
+`config set` 的选项：`--token-file <路径>`、`--token-stdin`、`--token <令牌>`、`--pages <列表>`、`--include <正则>`、`--exclude <正则>`。只保存传入的项，存放位置和交互式配置、GUI 相同。校验规则和插件运行时一样，有一项不合法就什么都不保存，并以退出码 1 结束。
+
+`--token-file` 支持带 `NOTION_TOKEN=` 这一行的 dotenv 格式文件（可以有空行、`#` 注释、`export ` 前缀和引号），也支持只写了令牌本身的文件；开头的 `~` 表示用户主目录。`--token-stdin` 读取管道传入的全部内容，比如 macOS 上的 `pbpaste | picgo notion config set --token-stdin`，在终端里直接运行时改为隐藏输入。设置令牌请用这两种方式、交互式配置或 GUI，不要用 `--token <令牌>`，它会把令牌留在 shell 历史和进程列表里。每次只能用一种令牌选项。环境变量里设置了 `NOTION_TOKEN` 时它优先于保存的令牌，`config set` 会给出提醒。
+
+`config` 显示令牌末 4 位（如 `ntn_…ab12`）和来源、页面 id、包含和排除规则。`--check` 调用 `GET /v1/users/me`，显示集成和工作区名称，或者错误原因（比如令牌无效时的 401）；检查失败或没有令牌时退出码为 1。
 
 ## 使用
 

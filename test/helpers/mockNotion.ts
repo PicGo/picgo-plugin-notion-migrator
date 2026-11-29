@@ -51,6 +51,21 @@ export class MockNotion {
   spaceId = 'aaaaaaaa-0000-4000-8000-000000000000'
   /** Blocks one markdown response renders before the rest become `<unknown>` and `truncated` is set (Notion: about 20,000). */
   markdownBlockLimit = Infinity
+  /** What `GET /v1/users/me` returns: an internal integration's bot user, shaped like the live API. */
+  botUser = {
+    object: 'user',
+    id: 'bbbbbbbb-0000-4000-8000-000000000000',
+    name: 'Image migrator',
+    avatar_url: null,
+    type: 'bot',
+    bot: {
+      owner: { type: 'workspace', workspace: true },
+      workspace_name: 'Acme Inc',
+      workspace_id: this.spaceId,
+      workspace_limits: { max_file_upload_size_in_bytes: 5368709120 }
+    }
+  }
+
   /** Return a response to short-circuit a request (rate limits, failures). */
   inject: Injected[] = []
   private urlCounter = 0
@@ -253,6 +268,9 @@ export class MockNotion {
     }
 
     let m: RegExpExecArray | null
+    if (req.method === 'GET' && pathname === '/v1/users/me') {
+      return this.json(200, { ...structuredClone(this.botUser), request_id: 'mock-request' })
+    }
     if (req.method === 'POST' && pathname === '/v1/search') {
       const all = [...this.pages.keys()].map(id => this.pageObject(id)).filter(p => !p.in_trash)
       return this.json(200, this.paginate(all, req.body?.start_cursor))

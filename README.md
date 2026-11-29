@@ -40,7 +40,7 @@ Either kind of token works; the plugin only sends it as a Bearer token.
 
 ## Configure
 
-GUI: Plugins → notion-migrator → Config plugin. CLI: `picgo set plugin notion-migrator`.
+GUI: Plugins → notion-migrator → Config plugin. CLI: `picgo set plugin notion-migrator` asks for each field, and [`picgo notion config set`](#config-without-prompts) sets them without prompts.
 
 | Field | Meaning |
 | --- | --- |
@@ -50,6 +50,34 @@ GUI: Plugins → notion-migrator → Config plugin. CLI: `picgo set plugin notio
 | Exclude | Optional regular expression on the file name. Matching images are skipped. |
 
 Page URLs can be copied from the browser or from **Share → Copy link**. Ids with or without dashes work, and so do database URLs opened in peek mode (`?p=`).
+
+### Config without prompts
+
+For scripts and AI agents, where an interactive prompt would hang.
+
+To hand over the token without typing it into a command, write it into a file with any editor, for example `~/.picgo/notion.env`:
+
+```bash
+NOTION_TOKEN=ntn_xxx
+```
+
+Then save it and the other fields:
+
+```bash
+picgo notion config set --token-file ~/.picgo/notion.env
+picgo notion config set --pages "<url-or-id>, <url-or-id>" --exclude "\.gif$"
+picgo notion config set --include ""   # an empty value clears a field
+
+picgo notion config            # show the config, token masked
+picgo notion config --json     # the same as one JSON object
+picgo notion config --check    # try the token with one request to Notion
+```
+
+`config set` options: `--token-file <path>`, `--token-stdin`, `--token <token>`, `--pages <list>`, `--include <regex>`, `--exclude <regex>`. It saves only the fields you pass, in the same place as the prompt and the GUI. Values are checked like the plugin checks its config, and if any is invalid nothing is saved and it exits with 1.
+
+`--token-file` accepts a dotenv-style file with a `NOTION_TOKEN=` line (blank lines, `#` comments, an `export ` prefix and quotes are fine) or a file that holds only the token; a leading `~` means your home folder. `--token-stdin` reads everything piped in, such as `pbpaste | picgo notion config set --token-stdin` on macOS, and in a terminal asks with hidden input instead. Use one of these, the prompt or the GUI rather than `--token <token>`, which leaves the token in shell history and the process list. Only one token option is allowed per call. If `NOTION_TOKEN` is set in the environment, it wins over the saved token, and `config set` warns about it.
+
+`config` shows the token as its last 4 characters (`ntn_…ab12`) and where it comes from, the configured pages as ids, and the include and exclude patterns. `--check` calls `GET /v1/users/me` and prints the integration and workspace name, or the error, such as 401 for an invalid token; it exits with 1 when the check fails or no token is set.
 
 ## Use
 
