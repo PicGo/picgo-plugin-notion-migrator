@@ -1,6 +1,7 @@
 {
   "name": "picgo-plugin-notion-migrator",
   "version": "0.1.0",
+  "packageManager": "pnpm@12.14.0",
   "description": "Move Notion-hosted images to your PicGo image host and free Notion file storage",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
