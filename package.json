@@ -17,7 +17,7 @@
   "homepage": "https://github.com/PicGo/picgo-plugin-notion-migrator",
   "repository": {
     "type": "git",
-    "url": "https://github.com/PicGo/picgo-plugin-notion-migrator"
+    "url": "git+https://github.com/PicGo/picgo-plugin-notion-migrator.git"
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
