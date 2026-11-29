@@ -57,10 +57,9 @@ describe('Migrator', () => {
       const getIdx = mock.requests.findIndex(r => r.method === 'GET' && r.path === `/v1/blocks/${block.id}`)
       expect(getIdx).toBeGreaterThan(-1)
     }
-    // PATCH body: image.external.url plus the caption re-sent in write shape; no `type`.
+    // PATCH body: only image.external.url, so id, position and caption stay.
     const exts = ['.png', '.jpg', '.gif']
-    const sentCaption = [{ type: 'text', text: { content: 'first caption' }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: 'default' } }]
-    expect(patches(mock).map(p => p.body)).toStrictEqual(blocks.map((b, i) => ({ image: { external: { url: `https://img.example.com/${b.id.replace(/-/g, '')}${exts[i]}` }, ...(i === 0 ? { caption: sentCaption } : {}) } })))
+    expect(patches(mock).map(p => p.body)).toStrictEqual(blocks.map((b, i) => ({ image: { external: { url: `https://img.example.com/${b.id.replace(/-/g, '')}${exts[i]}` } } })))
     const first = mock.findBlock(blocks[0].id)!
     expect(first.image).toEqual({ type: 'external', external: { url: expect.stringMatching(/^https:\/\/img\.example\.com\/.+\.png$/) }, caption: [mockRichText('first caption')] })
     expect(mock.children.get([...mock.pages.keys()][0])!.map(b => b.id)).toEqual(blocks.map(b => b.id))

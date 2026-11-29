@@ -351,6 +351,11 @@ export class Migrator {
   /**
    * Re-reads the block for a fresh download URL and downloads it. If the block changed since the
    * scan, either skips it or follows the new file.
+   *
+   * This costs one request per image on top of the PATCH, and it stays: the scan may be hours old on a large workspace,
+   * and this read is what checks, right before the update, that the id really is an image block still holding the same
+   * Notion-hosted file. Re-reading whole pages as Markdown instead would save little (images per page per batch are
+   * few) and would widen the window in which an edit made in Notion gets overwritten.
    */
   private async prepare (item: PlanItem, tmpDir: string, signal?: AbortSignal): Promise<{ skip: string } | { reuse: string } | { filePath: string }> {
     const { client, transport, journal } = this.deps
@@ -373,7 +378,6 @@ export class Migrator {
       return { skip: 'no longer a Notion-hosted file' }
     }
     target.captionText = extractor.captionText(block)
-    target.caption = extractor.caption(block)
     if (fresh.fileKey !== target.fileKey) {
       // The image was replaced after the scan; migrate the current one.
       target.fileKey = fresh.fileKey
@@ -418,7 +422,7 @@ export class Migrator {
     if (!extractor) {
       throw new Error(`unsupported block type ${target.blockType}`)
     }
-    const updated = await this.deps.client.updateBlock(target.blockId, extractor.patchBody(url, target.caption))
+    const updated = await this.deps.client.updateBlock(target.blockId, extractor.patchBody(url))
     const stored = extractor.externalUrl(updated)
     if (stored === undefined) {
       throw new Error(`Notion did not switch the block to an external URL (got ${JSON.stringify(updated?.[updated?.type] ?? null)})`)

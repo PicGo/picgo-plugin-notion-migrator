@@ -83,6 +83,17 @@ export interface NotionList<T> {
   has_more: boolean
 }
 
+/** `GET /pages/{id}/markdown`. The id can also be a block id from `unknown_block_ids`. */
+export interface NotionPageMarkdown {
+  object: 'page_markdown'
+  id: string
+  markdown: string
+  /** True when the page hit the record limit (about 20,000 blocks) or holds blocks the token can't read. */
+  truncated: boolean
+  /** Blocks rendered as `<unknown>` because of truncation or permissions; each can be passed back as the page id. */
+  unknown_block_ids: string[]
+}
+
 export interface NotionErrorBody {
   object: 'error'
   status: number

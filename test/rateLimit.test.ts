@@ -121,7 +121,7 @@ describe('NotionClient', () => {
     expect(seen[0].method).toBe('PATCH')
     expect(seen[0].url).toBe('https://api.notion.com/v1/blocks/b')
     expect(seen[0].headers).toMatchObject({ Authorization: 'Bearer secret', 'Notion-Version': '2026-03-11', 'Content-Type': 'application/json' })
-    // No `type` key; no `caption` when the block has none.
+    // No `type` key and no `caption`: the live API keeps the caption.
     expect(seen[0].body).toStrictEqual({ image: { external: { url: 'https://x/y.png' } } })
   })
 

@@ -7,11 +7,12 @@ import type { MigrateReport, Plan } from './migrator'
 import { isAbortError } from './notion/http'
 import { parseNotionIdList } from './notion/ids'
 import { countByPage, createRunContext, currentUploader, isExpectedError, runMigrate, runScan } from './runner'
-import type { MediaTarget, ScanResult } from './scanner'
+import { SCAN_MODES, type MediaTarget, type ScanMode, type ScanResult } from './scanner'
 import { fetchFileSize, formatBytes } from './size'
 
 interface ScanFlags {
   page?: string[]
+  scanMode?: string
   json?: boolean
   out?: string
   size?: boolean
@@ -19,6 +20,7 @@ interface ScanFlags {
 
 interface MigrateFlags {
   page?: string[]
+  scanMode?: string
   dryRun?: boolean
   limit?: string
   yes?: boolean
@@ -54,6 +56,17 @@ const parsePositiveInt = (value: string | undefined, name: string): number | und
     throw new ConfigError(`--${name} must be a non-negative integer`)
   }
   return n
+}
+
+const parseScanMode = (value: string | undefined): ScanMode | undefined => {
+  if (value === undefined) {
+    return undefined
+  }
+  const mode = SCAN_MODES.find(m => m === value.trim().toLowerCase())
+  if (!mode) {
+    throw new ConfigError(`--scan-mode must be one of: ${SCAN_MODES.join(', ')}`)
+  }
+  return mode
 }
 
 const targetJson = (t: MediaTarget): Record<string, unknown> => ({
@@ -135,6 +148,7 @@ const scanCommand = async (ctx: IPicGo, flags: ScanFlags): Promise<void> => {
     const rc = createRunContext(ctx, $T, signal, warn)
     const roots = parseRoots($T, flags.page)
     const scan = await runScan(rc, roots, {
+      mode: parseScanMode(flags.scanMode),
       signal,
       onPage: (page, stats) => {
         if (stats.pages % 20 === 1) {
@@ -206,6 +220,7 @@ const migrateCommand = async (ctx: IPicGo, flags: MigrateFlags): Promise<void> =
     const limit = parsePositiveInt(flags.limit, 'limit')
     const batchSize = parsePositiveInt(flags.batchSize, 'batch-size')
     const scan = await runScan(rc, roots, {
+      mode: parseScanMode(flags.scanMode),
       signal,
       onPage: (page, stats) => {
         if (stats.pages % 20 === 1) {
@@ -273,6 +288,7 @@ export const registerCli = (ctx: IPicGo): void => {
         .command('scan')
         .description('list Notion-hosted image blocks (read-only)')
         .option('-p, --page <idOrUrl...>', 'page or database URL/id to scan (default: config, then everything the token can see)')
+        .option('--scan-mode <mode>', 'markdown (default, one request per page) or blocks (one request per block with children)')
         .option('--json', 'print JSON instead of text')
         .option('-o, --out <file>', 'write the result as JSON to a file')
         .option('--size', 'fetch each file size (one extra request per image)')
@@ -287,6 +303,7 @@ export const registerCli = (ctx: IPicGo): void => {
         .command('migrate')
         .description('upload Notion-hosted images through PicGo and switch the blocks to the new URLs')
         .option('-p, --page <idOrUrl...>', 'page or database URL/id to migrate (default: config, then everything the token can see)')
+        .option('--scan-mode <mode>', 'markdown (default, one request per page) or blocks (one request per block with children)')
         .option('--dry-run', 'show what would be migrated without changing anything')
         .option('-n, --limit <n>', 'migrate at most n images')
         .option('-y, --yes', 'skip the confirmation')

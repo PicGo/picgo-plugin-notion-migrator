@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { NotionBlock, NotionFileObject, RichText } from './notion/types'
+import type { NotionBlock, NotionFileObject } from './notion/types'
 
 /**
  * Kinds of Notion-hosted files the migrator can move. v1 handles image blocks only.
@@ -22,10 +22,8 @@ export interface MediaExtractor {
   kind: MediaKind
   /** Returns the Notion-hosted file of a block, or null if the block links an external URL or isn't hosted by Notion. */
   hostedFile: (block: NotionBlock) => HostedFile | null
-  /** The PATCH body that points the same block at an external URL, re-sending the block's caption so it can't be dropped. */
-  patchBody: (url: string, caption?: RichText[]) => Record<string, unknown>
-  /** The block's caption as returned by Notion. */
-  caption: (block: NotionBlock) => RichText[]
+  /** The PATCH body that points the same block at an external URL. */
+  patchBody: (url: string) => Record<string, unknown>
   /** The external URL a block points at, or undefined if it isn't external. */
   externalUrl: (block: NotionBlock) => string | undefined
   /** Plain text of the caption, '' when there is none. */
@@ -65,37 +63,19 @@ export const describeHostedUrl = (url: string, name?: string, expiryTime?: strin
   }
 }
 
-/** Mention types the API accepts when writing rich text. Others (link previews, custom emoji, ...) are re-sent as linked text. */
-const WRITABLE_MENTIONS = new Set(['user', 'page', 'database', 'date', 'template_mention'])
-
-/** Converts rich text read from the API into the shape the API accepts on write. */
-export const toRequestRichText = (items: RichText[]): Array<Record<string, unknown>> => items.map(item => {
-  const annotations = item.annotations !== undefined ? { annotations: item.annotations } : {}
-  if (item.type === 'equation' && item.equation) {
-    return { type: 'equation', equation: { expression: item.equation.expression }, ...annotations }
-  }
-  if (item.type === 'mention' && item.mention && WRITABLE_MENTIONS.has(item.mention.type)) {
-    const { type, ...rest } = item.mention
-    return { type: 'mention', mention: { [type]: rest[type] }, ...annotations }
-  }
-  const content = item.text?.content ?? item.plain_text ?? ''
-  const linkUrl = item.text?.link?.url ?? item.href ?? undefined
-  return { type: 'text', text: { content, ...(linkUrl ? { link: { url: linkUrl } } : {}) }, ...annotations }
-})
-
 /**
- * Notion's update replaces a whole field, so the caption is sent back explicitly rather than trusted to survive.
+ * Only the new URL is sent. Verified against the live API (2026-03-11): the block keeps its id, caption (styles, links and
+ * colors included) and comments. Re-sending the caption is worse: explicit default annotations turn a gray caption black.
  * The body has no `type`: Notion infers it from the key.
  */
-export const buildImageExternalPatch = (url: string, caption: RichText[] = []): { image: { external: { url: string }, caption?: Array<Record<string, unknown>> } } => ({
-  image: { external: { url }, ...(caption.length > 0 ? { caption: toRequestRichText(caption) } : {}) }
+export const buildImageExternalPatch = (url: string): { image: { external: { url: string } } } => ({
+  image: { external: { url } }
 })
 
 const imageExtractor: MediaExtractor = {
   kind: 'image',
   hostedFile: block => block.type === 'image' ? hostedFileOf(block.image) : null,
   patchBody: buildImageExternalPatch,
-  caption: block => block?.image?.caption ?? [],
   externalUrl: block => block?.type === 'image' && block.image?.type === 'external' ? block.image.external?.url ?? '' : undefined,
   captionText: block => (block?.image?.caption ?? []).map(t => t.plain_text ?? '').join('')
 }

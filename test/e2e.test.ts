@@ -130,6 +130,29 @@ describe('CLI', () => {
     expect(fs.readFileSync(out, 'utf8')).not.toContain('X-Amz-Signature')
   })
 
+  it('scan --scan-mode blocks finds the same images without the markdown endpoint', async () => {
+    const before = mock.requests.length
+    const markdownOut = path.join(baseDir, 'scan-markdown.json')
+    const blocksOut = path.join(baseDir, 'scan-blocks.json')
+    expect((await cli('notion', 'scan', '--page', rootUrl(), '--out', markdownOut)).exitCode).toBe(0)
+    const markdownRequests = mock.requests.slice(before)
+    expect(markdownRequests.some(r => r.path.includes('/children'))).toBe(false)
+
+    const middle = mock.requests.length
+    expect((await cli('notion', 'scan', '--page', rootUrl(), '--out', blocksOut, '--scan-mode', 'blocks')).exitCode).toBe(0)
+    const blockRequests = mock.requests.slice(middle)
+    expect(blockRequests.some(r => r.path.includes('/markdown'))).toBe(false)
+    expect(blockRequests.length).toBeGreaterThan(markdownRequests.length)
+
+    const rows = (file: string): unknown[] => JSON.parse(fs.readFileSync(file, 'utf8')).map((r: any) => [r.blockId, r.fileName, r.pageId, r.pageTitle])
+    expect(rows(blocksOut)).toEqual(rows(markdownOut))
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const bad = await cli('notion', 'migrate', '--scan-mode', 'fast', '--dry-run')
+    expect(bad.exitCode).toBe(1)
+    error.mockRestore()
+  })
+
   it('scan --json without pages covers everything search returns', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const { exitCode } = await cli('notion', 'scan', '--json')

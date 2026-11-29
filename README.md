@@ -4,7 +4,7 @@
 
 Move images stored in Notion to the image host you use in [PicGo](https://picgo.app), and free Notion file storage.
 
-Notion's Free plan limits a workspace to 512 MB of uploaded files. Images that are embedded by URL don't count, and per [Notion's help](https://www.notion.com/help/file-storage-limits-in-notion) neither do files you replaced or files that only remain in version history. This plugin finds image blocks whose file is hosted by Notion, downloads each one, uploads it through PicGo, and switches the same block to the new URL. The block keeps its id, position and caption, so links to the block still work.
+Notion's Free plan limits a workspace to 512 MB of uploaded files. Images that are embedded by URL don't count, and per [Notion's help](https://www.notion.com/help/file-storage-limits-in-notion) neither do files you replaced or files that only remain in version history. This plugin finds image blocks whose file is hosted by Notion, downloads each one, uploads it through PicGo, and switches the same block to the new URL. The block keeps its id, position, caption and comments, so links to the block still work.
 
 ## Requirements
 
@@ -69,9 +69,9 @@ picgo notion migrate
 picgo notion migrate --page <url-or-id> --yes
 ```
 
-`scan` options: `--page <url-or-id...>` (overrides the configured pages), `--json` (print JSON instead of text), `--out <file>` (also write JSON to a file), `--size` (ask Notion's storage for each file size, one extra request per image).
+`scan` options: `--page <url-or-id...>` (overrides the configured pages), `--scan-mode <markdown|blocks>` (see [Scan modes](#scan-modes)), `--json` (print JSON instead of text), `--out <file>` (also write JSON to a file), `--size` (ask Notion's storage for each file size, one extra request per image).
 
-`migrate` options: `--page <url-or-id...>`, `--dry-run`, `--limit <n>`, `--yes` (skip the confirmation; required when not in a terminal), `--batch-size <n>` (images per PicGo upload, default 5).
+`migrate` options: `--page <url-or-id...>`, `--scan-mode <markdown|blocks>`, `--dry-run`, `--limit <n>`, `--yes` (skip the confirmation; required when not in a terminal), `--batch-size <n>` (images per PicGo upload, default 5).
 
 Press Ctrl+C once to stop after the current image, twice to quit immediately.
 
@@ -88,8 +88,8 @@ Progress shows as a notification at every 10%, and a final notification has the 
 
 ## How it works
 
-1. Scan. Starting from the configured pages (or from Notion search), the plugin reads every block, including nested ones such as toggles, columns, callouts, lists, tables and tabs. It follows child pages and inline databases, reading every row. Synced block copies are skipped, because their content lives in the original block. Trashed blocks and images that already use a URL are skipped.
-2. For each image, in batches: read the block again for a fresh download link (Notion's links expire after an hour), download it to a temporary file named after the block id, upload the batch with PicGo, then update the block with `PATCH /v1/blocks/{id}` to point at the new URL.
+1. Scan. Starting from the configured pages (or from Notion search), the plugin reads every page, including nested blocks such as toggles, columns, callouts, lists, tables and tabs. It follows child pages and inline databases, reading every row. Synced block copies are skipped, because their content lives in the original block. Trashed blocks and images that already use a URL are skipped.
+2. For each image, in batches: read the block again, download it to a temporary file named after the block id, upload the batch with PicGo, then update the block with `PATCH /v1/blocks/{id}` to point at the new URL. Reading the block right before the update gets a fresh download link (Notion's links expire after an hour) and checks that it is still an image holding the same Notion-hosted file, so an image you replaced or deleted after the scan is followed or skipped instead of overwritten.
 3. Every upload and every block update is appended to a journal. Run the same command again to resume: finished blocks are skipped, and blocks that were uploaded but not yet updated are only updated, without uploading again.
 
 Files the plugin writes, under PicGo's config folder (`~/.picgo` by default):
@@ -99,7 +99,30 @@ Files the plugin writes, under PicGo's config folder (`~/.picgo` by default):
 
 Temporary downloads go to the system temp folder and are deleted at the end of each run.
 
-All Notion requests share one rate limiter at about 2.5 requests per second, under Notion's limit of about 3 per second. When Notion answers 429 or 529, the plugin waits for the `Retry-After` time and retries, and it retries server errors and network errors with backoff. Requests go through PicGo's HTTP client, so the proxy in PicGo settings applies.
+### Scan modes
+
+- `markdown` (default) reads each page with one request, `GET /v1/pages/{id}/markdown`, which returns the whole page with nested blocks inlined. Each Notion-hosted image carries its block id in the link, so no block has to be read one by one. Pages over about 20,000 blocks come back truncated; the missing parts are fetched by id, one request each. If Notion refuses a page there (400 or 403), that page is read block by block instead, and after three refusals in a row with no success the rest of the scan switches to `blocks`.
+- `blocks` walks `GET /v1/blocks/{id}/children`: one request per page and per block that has children (each toggle, column, callout, list item with sub-items...), plus one per 100 children. Use it if the markdown endpoint misbehaves for your workspace.
+
+Both modes find the same images. Blocks Markdown can't show, such as template buttons, are read with the block API in either mode.
+
+### Request cost
+
+| Step | Requests |
+| --- | --- |
+| Each configured page | 1 to read its title |
+| Each page, `markdown` mode | 1, plus 1 per truncated part of a page over about 20,000 blocks |
+| Each page, `blocks` mode | 1 per block with children, plus 1 per 100 children |
+| Each database | 1, plus 1 per 100 rows |
+| Search, when no pages are configured | 1 per 100 results |
+| Each migrated image | 2: read the block, then update it |
+| `scan --size` | 1 per image, to Notion's file storage, not the API |
+
+Titles for reports come from what the scan already read: search results, database rows and child page links. Downloads go to Notion's file storage and don't count toward the API limit.
+
+For example, the test page used during development (columns, a toggle, a synced block, a child page and an inline database with one row) took 11 requests in `blocks` mode and 6 in `markdown` mode. Pages with many toggles, columns or nested lists save more.
+
+All Notion requests share one rate limiter at about 2.5 requests per second, under Notion's limit of 180 per minute. When Notion answers 429 or 529, the plugin waits for the `Retry-After` time and retries, and it retries server errors and network errors with backoff. Requests go through PicGo's HTTP client, so the proxy in PicGo settings applies.
 
 ## Privacy
 

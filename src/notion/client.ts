@@ -1,11 +1,11 @@
 import { NetworkError, type HttpMethod, type HttpResponse, type HttpTransport, isAbortError } from './http'
 import { RETRYABLE_STATUS, Throttle, backoffDelay, parseRetryAfter, sleep, type SleepFn } from './rateLimit'
-import type { NotionBlock, NotionDatabase, NotionDataSource, NotionErrorBody, NotionList, NotionPage } from './types'
+import type { NotionBlock, NotionDatabase, NotionDataSource, NotionErrorBody, NotionList, NotionPage, NotionPageMarkdown } from './types'
 
 export const NOTION_API_BASE = 'https://api.notion.com/v1'
 export const NOTION_VERSION = '2026-03-11'
 
-/** Notion allows about 3 requests per second per connection; stay a little under it. */
+/** Notion allows 180 requests per minute (3 per second) per connection; stay a little under it. */
 export const DEFAULT_REQUESTS_PER_SECOND = 2.5
 
 export class NotionApiError extends Error {
@@ -160,6 +160,14 @@ export class NotionClient {
 
   async retrievePage (id: string): Promise<NotionPage> {
     return await this.request<NotionPage>('GET', `/pages/${id}`)
+  }
+
+  /**
+   * A whole page (nested blocks included, up to about 20,000) as Notion-flavored Markdown in one request.
+   * `id` can also be a block id from a previous response's `unknown_block_ids`.
+   */
+  async retrievePageMarkdown (id: string): Promise<NotionPageMarkdown> {
+    return await this.request<NotionPageMarkdown>('GET', `/pages/${id}/markdown?markdown_version=v2`)
   }
 
   async retrieveDatabase (id: string): Promise<NotionDatabase> {

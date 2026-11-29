@@ -4,7 +4,7 @@
 
 把存放在 Notion 里的图片搬到你在 [PicGo](https://picgo.app) 里配置的图床，释放 Notion 的文件存储空间。
 
-Notion 免费版每个工作区最多存 512 MB 上传文件。用链接嵌入的图片不占空间，按 [Notion 帮助文档](https://www.notion.com/help/file-storage-limits-in-notion) 的说法，被替换掉的文件和只留在版本历史里的文件也不算。插件会找出文件存放在 Notion 的图片块，逐张下载，通过 PicGo 上传，再把同一个块改成新链接。块的 id、位置和说明文字都不变。
+Notion 免费版每个工作区最多存 512 MB 上传文件。用链接嵌入的图片不占空间，按 [Notion 帮助文档](https://www.notion.com/help/file-storage-limits-in-notion) 的说法，被替换掉的文件和只留在版本历史里的文件也不算。插件会找出文件存放在 Notion 的图片块，逐张下载，通过 PicGo 上传，再把同一个块改成新链接。块的 id、位置、说明文字和评论都不变，指向这个块的链接照常可用。
 
 ## 要求
 
@@ -33,12 +33,38 @@ GUI：插件设置 → notion-migrator → 配置插件。CLI：`picgo set plugi
 ```bash
 picgo notion scan                      # 只读，列出存放在 Notion 的图片
 picgo notion scan --page <链接或id> --size
+picgo notion scan --scan-mode blocks   # 改用逐块读取
 picgo notion migrate --dry-run         # 演练，不做任何改动
 picgo notion migrate --limit 5         # 先迁几张看看
 picgo notion migrate                   # 全部迁移，开始前会确认
 ```
 
 GUI 菜单里有「扫描」「全部迁移」「迁移一个页面」「停止」。进度每 10% 通知一次。如果 PicGo 设置里开着「上传前重命名」，插件会先提醒，因为每张图都会弹一次重命名窗口。
+
+## 扫描方式
+
+`scan` 和 `migrate` 都支持 `--scan-mode <markdown|blocks>`：
+
+- `markdown`（默认）：每个页面只发一个请求 `GET /v1/pages/{id}/markdown`，嵌套的块都在里面，每张存放在 Notion 的图片链接里带着它的块 id。超过约 20,000 个块的页面会被截断，缺的部分按 id 补读，每部分一个请求。某个页面被 Notion 拒绝（400 或 403）时，这个页面改为逐块读取；连续三次被拒且一次都没成功，剩下的扫描全部改用 `blocks`。
+- `blocks`：逐层调用 `GET /v1/blocks/{id}/children`，每个页面和每个有子块的块（折叠块、分栏、标注……）各一个请求，每 100 个子块再加一个。
+
+两种方式找到的图片相同。模板按钮这类 Markdown 显示不了的块，两种方式都会用块接口去读。
+
+## 请求数
+
+| 步骤 | 请求数 |
+| --- | --- |
+| 每个配置的页面 | 1，读取标题 |
+| 每个页面，`markdown` | 1，超过约 20,000 个块时每个截断部分再加 1 |
+| 每个页面，`blocks` | 每个有子块的块 1，每 100 个子块再加 1 |
+| 每个数据库 | 1，每 100 行再加 1 |
+| 没配置页面时的搜索 | 每 100 条结果 1 |
+| 每张迁移的图片 | 2：先读块，再更新 |
+| `scan --size` | 每张图 1，发往 Notion 文件存储，不算 API 请求 |
+
+报告里的页面标题来自扫描时已经拿到的数据：搜索结果、数据库行和子页面链接。迁移时更新前重新读一次块，是为了拿到新的下载链接，并确认它还是同一张存放在 Notion 的图片，扫描之后被替换或删除的图片会跟随或跳过，不会被覆盖。所有请求共用一个约每秒 2.5 次的限速器，低于 Notion 每分钟 180 次的限制。
+
+## 续跑
 
 中断后重新运行同一条命令即可续跑：已完成的块会跳过，已上传但还没改 Notion 的块只补做更新，不会重复上传。日志和报告在 PicGo 配置目录下的 `notion-migrator/`。
 

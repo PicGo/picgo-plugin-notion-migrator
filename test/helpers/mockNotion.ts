@@ -47,6 +47,10 @@ export class MockNotion {
   /** Results per page in paginated responses; small to exercise pagination. */
   pageSize = 2
   fileBase = 'https://files.mock'
+  /** Workspace id, the last part of `#notion_record=block.<blockId>.<spaceId>`. */
+  spaceId = 'aaaaaaaa-0000-4000-8000-000000000000'
+  /** Blocks one markdown response renders before the rest become `<unknown>` and `truncated` is set (Notion: about 20,000). */
+  markdownBlockLimit = Infinity
   /** Return a response to short-circuit a request (rate limits, failures). */
   inject: Injected[] = []
   private urlCounter = 0
@@ -146,6 +150,67 @@ export class MockNotion {
     }
   }
 
+  /**
+   * Notion-flavored Markdown as the live API renders it: nested blocks inline, hosted files with a `notion_record`
+   * fragment, synced copies repeating the original's content, trashed blocks left out, and everything past
+   * `markdownBlockLimit` as `<unknown>` tags listed in `unknown_block_ids`.
+   */
+  private pageMarkdown (rootId: string): { markdown: string, truncated: boolean, unknown_block_ids: string[] } {
+    const state = { left: this.markdownBlockLimit, unknown: [] as string[] }
+    const compact = (id: string): string => id.replace(/-/g, '')
+    const blockUrl = (id: string): string => `https://app.notion.com/p/${compact(rootId)}#${compact(id)}`
+    const text = (b: NotionBlock): string => ((b[b.type] as { rich_text?: RichText[] } | undefined)?.rich_text ?? []).map(t => t.plain_text).join('')
+    const renderList = (list: NotionBlock[]): string => list.filter(b => b.in_trash !== true).map(render).join('\n\n')
+    const kids = (b: NotionBlock): string => renderList(this.children.get(b.id) ?? [])
+    const container = (tag: string, title: string, b: NotionBlock): string => `<${tag}>\n${title}${this.children.get(b.id)?.length ? `\n\n${kids(b)}` : ''}\n</${tag}>`
+    const render = (b: NotionBlock): string => {
+      if (state.left <= 0) {
+        state.unknown.push(b.id)
+        return `<unknown url="${blockUrl(b.id)}" alt="${b.type}" />`
+      }
+      state.left--
+      switch (b.type) {
+        case 'image': {
+          const caption = (b.image?.caption ?? []).map(t => t.plain_text).join('').replace(/</g, '\\<')
+          if (b.image?.type === 'external') {
+            return `![${caption}](${b.image.external?.url ?? ''})`
+          }
+          const source = `${this.signedUrl(new URL(b.image?.file?.url ?? '').pathname)}#notion_record=block.${b.id}.${this.spaceId}`
+          return caption ? `<image source="${source}">\n${caption}\n</image>` : `<image source="${source}" />`
+        }
+        case 'paragraph':
+          return text(b) || '<p />'
+        case 'code':
+          return `\`\`\`\n${text(b)}\n\`\`\``
+        case 'toggle':
+        case 'callout':
+          return container(b.type, text(b), b)
+        case 'column_list':
+          return `<columns>\n${kids(b)}\n</columns>`
+        case 'column':
+          return `<column>\n${kids(b)}\n</column>`
+        case 'synced_block': {
+          const from = b.synced_block?.synced_from?.block_id
+          if (from) {
+            return `<synced-block-reference url="${blockUrl(from)}">\n${renderList(this.children.get(from) ?? [])}\n</synced-block-reference>`
+          }
+          return `<synced-block url="${blockUrl(b.id)}">\n${kids(b)}\n</synced-block>`
+        }
+        case 'child_page':
+          return `<page url="https://app.notion.com/p/${compact(b.id)}">\n${b.child_page?.title ?? ''}\n</page>`
+        case 'child_database': {
+          const ds = this.databases.get(b.id)?.dataSources[0]
+          return `<database url="https://app.notion.com/p/${compact(b.id)}"${ds ? ` data-source-url="collection://${ds}"` : ''} inline="true">\n${b.child_database?.title ?? ''}\n</database>`
+        }
+        default:
+          return `<unknown url="${blockUrl(b.id)}" alt="${b.type}" />`
+      }
+    }
+    // A page renders its content; a block id (from `unknown_block_ids`) renders the subtree rooted at that block.
+    const markdown = this.pages.has(rootId) ? renderList(this.children.get(rootId) ?? []) : render(this.findBlock(rootId)!)
+    return { markdown, truncated: state.unknown.length > 0, unknown_block_ids: state.unknown }
+  }
+
   private paginate<T>(items: T[], cursor: string | undefined): { object: 'list', results: T[], next_cursor: string | null, has_more: boolean } {
     const start = cursor ? Number(cursor) : 0
     const results = items.slice(start, start + this.pageSize)
@@ -196,6 +261,19 @@ export class MockNotion {
       const page = this.pageObject(m[1])
       return page ? this.json(200, page) : this.notFound(m[1])
     }
+    if ((m = /^\/v1\/pages\/([\w-]+)\/markdown$/.exec(pathname)) && req.method === 'GET') {
+      if (query.get('markdown_version') !== 'v2') {
+        return this.json(400, { object: 'error', status: 400, code: 'validation_error', message: 'expected markdown_version=v2' })
+      }
+      const id = m[1]
+      if (this.databases.has(id)) {
+        return this.json(400, { object: 'error', status: 400, code: 'validation_error', message: `Provided ID ${id} is a database, not a page. Use the retrieve database API instead.` })
+      }
+      if (!this.pages.has(id) && !this.findBlock(id)) {
+        return this.notFound(id)
+      }
+      return this.json(200, { object: 'page_markdown', id, ...this.pageMarkdown(id) })
+    }
     if ((m = /^\/v1\/databases\/([\w-]+)$/.exec(pathname)) && req.method === 'GET') {
       const db = this.databases.get(m[1])
       return db
@@ -228,12 +306,14 @@ export class MockNotion {
         if (block.type !== 'image' || typeof url !== 'string' || req.body?.image?.type !== undefined) {
           return this.json(400, { object: 'error', status: 400, code: 'validation_error', message: 'bad body' })
         }
-        // Worst case: the update replaces the whole `image` value, so a caption survives only if it is sent back.
-        let caption: RichText[]
-        try {
-          caption = Array.isArray(req.body.image.caption) ? req.body.image.caption.map(toResponseRichText) : []
-        } catch (e) {
-          return this.json(400, { object: 'error', status: 400, code: 'validation_error', message: (e as Error).message })
+        // Like the live API: a caption is replaced only when the body carries one.
+        let caption: RichText[] = block.image?.caption ?? []
+        if (Array.isArray(req.body.image.caption)) {
+          try {
+            caption = req.body.image.caption.map(toResponseRichText)
+          } catch (e) {
+            return this.json(400, { object: 'error', status: 400, code: 'validation_error', message: (e as Error).message })
+          }
         }
         block.image = { type: 'external', external: { url }, caption }
         return this.json(200, structuredClone(block))
